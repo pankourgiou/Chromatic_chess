@@ -1,0 +1,1 @@
+it's only pc vs pc game called chromatic chess-->it has some regulations though a tempo for example or engine 1 and engine2 can move simultaniously and maybe do a couple of moves each...you can refresh/reset the game with a button and change the colour factions...so download the .html and double click the file and enjoy watching the game!
