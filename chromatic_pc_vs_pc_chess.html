@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CHROMATIC CHESS — BPM ENGINE</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&family=Cinzel:wght@600&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --panel: #10101a;
+    --border: #1e1e30;
+    --text: #c8c8e8;
+    --muted: #555577;
+    --accent: #f0c040;
+    /* Board squares — warm walnut */
+    --sq-light: #f0d9b5;
+    --sq-dark:  #b58863;
+    --sq-light-glow: #f8e8cc;
+    --sq-dark-glow:  #c9975c;
+    /* Faction colors */
+    --f-red:    #ff4466;
+    --f-blue:   #44aaff;
+    --f-gold:   #ffcc00;
+    --f-green:  #44ff88;
+    --f-violet: #cc44ff;
+    --f-cyan:   #00ffee;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* ── HEADER ── */
+  header {
+    width: 100%;
+    padding: 14px 28px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2rem;
+    letter-spacing: .18em;
+    background: linear-gradient(90deg, var(--f-violet), var(--f-cyan), var(--f-gold));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .header-right { display:flex; align-items:center; gap:20px; }
+  .bpm-block { text-align:right; }
+  .bpm-label { font-size:.5rem; color:var(--muted); letter-spacing:.2em; display:block; }
+  .bpm-value {
+    font-family:'Bebas Neue',sans-serif;
+    font-size:2.4rem; color:var(--accent); line-height:1;
+  }
+  .bpm-sub { font-size:.48rem; color:var(--muted); letter-spacing:.15em; }
+  .beat-row { display:flex; gap:5px; align-items:center; }
+  .bp {
+    width:11px; height:11px; border-radius:50%;
+    background:var(--border);
+    transition:background .06s, box-shadow .06s;
+  }
+  .bp.on            { background:var(--accent);   box-shadow:0 0 10px var(--accent);   }
+  .bp.b2.on         { background:var(--f-blue);   box-shadow:0 0 10px var(--f-blue);   }
+  .bp.b3.on         { background:var(--f-violet); box-shadow:0 0 10px var(--f-violet); }
+  .bp.b4.on         { background:var(--f-red);    box-shadow:0 0 10px var(--f-red);    }
+
+  /* ── LAYOUT ── */
+  .arena {
+    display:flex; gap:20px; padding:20px 16px;
+    align-items:flex-start; justify-content:center; flex-wrap:wrap;
+  }
+  .side { width:210px; display:flex; flex-direction:column; gap:13px; }
+  .panel-box {
+    background:var(--panel); border:1px solid var(--border); padding:13px 14px;
+  }
+  .panel-title {
+    font-size:.52rem; letter-spacing:.26em; color:var(--muted);
+    text-transform:uppercase; margin-bottom:9px;
+  }
+
+  /* ── BOARD FRAME ── */
+  .board-shell { display:flex; flex-direction:column; align-items:center; }
+
+  .board-outer {
+    /* Wood border frame */
+    background:
+      repeating-linear-gradient(125deg, rgba(0,0,0,.06) 0px, rgba(0,0,0,.06) 2px, transparent 2px, transparent 6px),
+      linear-gradient(135deg, #6b4426 0%, #8a5a32 35%, #6b4426 70%, #4a2c14 100%);
+    padding: 24px;
+    border-radius: 6px;
+    box-shadow:
+      0 0 0 2px #2a1608,
+      0 0 0 4px #9a6a3a,
+      0 0 0 5px #2a1608,
+      0 18px 60px rgba(0,0,0,.85),
+      0 0 100px rgba(120,60,20,.25),
+      inset 0 1px 2px rgba(255,200,140,.15);
+    position: relative;
+  }
+
+  /* Coordinate labels inside the wood border */
+  .files-top, .files-bot {
+    display:flex; justify-content:space-around;
+    padding: 0 0 4px 0;
+  }
+  .files-bot { padding: 4px 0 0 0; }
+  .files-top span, .files-bot span {
+    font-family:'Cinzel', serif;
+    font-size:.6rem; color:#b8885a;
+    width: calc(min(560px,88vw)/8);
+    text-align:center;
+  }
+  .board-middle { display:flex; align-items:center; gap:4px; }
+  .ranks-left, .ranks-right {
+    display:flex; flex-direction:column; justify-content:space-around;
+    height:min(560px,88vw);
+    padding:0 2px;
+  }
+  .ranks-left span, .ranks-right span {
+    font-family:'Cinzel', serif;
+    font-size:.6rem; color:#b8885a; text-align:center;
+  }
+
+  /* ── BOARD GRID ── */
+  #board {
+    display:grid;
+    grid-template-columns:repeat(8,1fr);
+    width:min(560px,88vw);
+    height:min(560px,88vw);
+    border:2px solid #3a2010;
+    box-shadow: inset 0 0 20px rgba(0,0,0,.3);
+  }
+
+  /* ── CELL ── */
+  .cell {
+    position:relative;
+    display:flex; align-items:center; justify-content:center;
+    overflow:hidden;
+  }
+  /* Classic warm wood squares */
+  .cell.sq-light { background: linear-gradient(160deg,var(--sq-light-glow) 0%,var(--sq-light) 100%); }
+  .cell.sq-dark  { background: linear-gradient(160deg,var(--sq-dark-glow) 0%,var(--sq-dark) 100%);  }
+
+  /* Faction chromatic overlay — sits on top of wood square */
+  .faction-overlay {
+    position:absolute; inset:0;
+    pointer-events:none; z-index:1;
+    opacity:0;
+    transition: opacity .65s ease, background-color .65s ease;
+  }
+  .cell.sq-light .faction-overlay { opacity:.28; }
+  .cell.sq-dark  .faction-overlay { opacity:.35; }
+
+  /* Last move highlights */
+  .cell.hi-from::after,
+  .cell.hi-to::after {
+    content:''; position:absolute; inset:0; pointer-events:none; z-index:3;
+  }
+  .cell.hi-from::after { background:rgba(255,255,100,.18); box-shadow:inset 0 0 0 2px rgba(255,220,60,.5); }
+  .cell.hi-to::after   { background:rgba(255,255,100,.28); box-shadow:inset 0 0 0 3px rgba(255,220,60,.85); }
+
+  /* ── PIECES ── */
+  .piece {
+    position:relative; z-index:4;
+    font-size:clamp(24px,5.2vw,44px);
+    line-height:1; user-select:none;
+    transition:transform .16s;
+  }
+  /* WHITE pieces — bright ivory, strong black outline */
+  .piece.w {
+    color: #f8f2e4;
+    text-shadow:
+      -1px -1px 0 #1a1200,
+       1px -1px 0 #1a1200,
+      -1px  1px 0 #1a1200,
+       1px  1px 0 #1a1200,
+      0 2px 6px rgba(0,0,0,.7);
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,.8));
+  }
+  /* BLACK pieces — deep charcoal, white halo so they read on dark squares */
+  .piece.b {
+    color: #1c1410;
+    text-shadow:
+      -1px -1px 0 rgba(255,255,255,.2),
+       1px -1px 0 rgba(255,255,255,.2),
+      -1px  1px 0 rgba(255,255,255,.2),
+       1px  1px 0 rgba(255,255,255,.2),
+      0 2px 4px rgba(0,0,0,.6);
+    filter: drop-shadow(0 1px 3px rgba(0,0,0,.6));
+  }
+
+  /* Faction glow halo around pieces — subtle colored bloom */
+  .piece-glow {
+    position:absolute; z-index:3;
+    width:70%; height:70%;
+    border-radius:50%;
+    pointer-events:none;
+    opacity:0;
+    transition: opacity .5s, box-shadow .5s;
+  }
+  .cell .piece-glow.active { opacity:1; }
+
+  /* Move animation */
+  .cell.anim .piece { transform:scale(1.3); }
+
+  /* ── STATUS ── */
+  .status-bar {
+    font-size:.6rem; letter-spacing:.1em; color:var(--f-cyan);
+    text-align:center; min-height:1.4em; margin-top:8px;
+  }
+
+  /* ── SIDE UI ── */
+  .score-row { display:flex; justify-content:space-between; align-items:center; }
+  .score-block { text-align:center; }
+  .score-team {
+    font-family:'Cinzel',serif; font-size:.52rem;
+    letter-spacing:.12em; color:var(--muted);
+  }
+  .score-num {
+    font-family:'Bebas Neue',sans-serif; font-size:1.8rem; line-height:1;
+  }
+  .cap-strip { font-size:.8rem; min-height:1.1em; word-break:break-all; color:var(--muted); }
+
+  .faction-item { display:flex; align-items:center; gap:7px; margin-bottom:5px; font-size:.63rem; }
+  .faction-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+
+  .tempo-reason { font-size:.55rem; color:var(--muted); line-height:1.65; min-height:2.8em; }
+
+  .rwave { display:flex; align-items:flex-end; height:36px; gap:2px; margin-top:5px; }
+  .rw-b { flex:1; background:var(--border); border-radius:1px 1px 0 0; min-height:2px; transition:height .1s; }
+
+  .einfo { font-size:.63rem; line-height:2.1; color:var(--muted); }
+  .einfo span { color:var(--text); font-weight:700; }
+
+  /* ── BUTTONS ── */
+  .btn {
+    display:block; width:100%;
+    background:transparent; border:1px solid var(--border);
+    color:var(--text); font-family:'Space Mono',monospace;
+    font-size:.6rem; letter-spacing:.13em;
+    padding:9px 10px; cursor:pointer;
+    text-transform:uppercase; text-align:left; margin-bottom:7px;
+    transition:border-color .2s, color .2s, box-shadow .2s;
+  }
+  .btn:hover { border-color:var(--accent); color:var(--accent); }
+  .btn.on { border-color:var(--f-cyan); color:var(--f-cyan); }
+  .btn.faction-btn { border-color:#3a1060; }
+  .btn.faction-btn:hover { border-color:var(--f-violet); color:var(--f-violet); box-shadow:0 0 14px rgba(204,68,255,.25); }
+  .btn.danger:hover { border-color:var(--f-red); color:var(--f-red); }
+
+  /* Capture flash */
+  .cap-flash {
+    position:fixed; inset:0; pointer-events:none; z-index:200;
+    border:5px solid var(--f-red); opacity:0; transition:opacity .1s;
+  }
+  .cap-flash.show { opacity:1; }
+
+  #log { height:180px; overflow-y:auto; font-size:.6rem; line-height:1.9;
+    scrollbar-width:thin; scrollbar-color:var(--border) transparent; }
+  .log-row { display:flex; gap:5px; color:var(--muted); }
+  .log-n { min-width:24px; }
+  .log-t { color:var(--text); }
+
+  @media(max-width:680px){
+    .side{width:100%;flex-direction:row;flex-wrap:wrap;}
+    .panel-box{flex:1;min-width:140px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="cap-flash" id="capFlash"></div>
+
+<header>
+  <div class="logo">Chromatic Chess</div>
+  <div class="header-right">
+    <div class="beat-row">
+      <div class="bp" id="bp0"></div>
+      <div class="bp b2" id="bp1"></div>
+      <div class="bp b3" id="bp2"></div>
+      <div class="bp b4" id="bp3"></div>
+    </div>
+    <div class="bpm-block">
+      <span class="bpm-label">INTERNAL BPM</span>
+      <div class="bpm-value" id="bpmVal">75</div>
+      <div class="bpm-sub">ALGO · 4/4</div>
+    </div>
+  </div>
+</header>
+
+<div class="arena">
+
+  <!-- LEFT -->
+  <div class="side">
+    <div class="panel-box">
+      <div class="panel-title">Teams</div>
+      <div class="score-row">
+        <div class="score-block">
+          <div class="score-team">WHITE</div>
+          <div class="score-num" id="scoreA" style="color:#f0ead8">0</div>
+          <div class="cap-strip" id="capA"></div>
+        </div>
+        <div style="color:var(--border);font-size:1rem">vs</div>
+        <div class="score-block">
+          <div class="score-team">BLACK</div>
+          <div class="score-num" id="scoreB" style="color:#888">0</div>
+          <div class="cap-strip" id="capB"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-box">
+      <div class="panel-title">Faction Zones</div>
+      <div class="faction-item"><div class="faction-dot" style="background:var(--f-red)"></div>RED — Aggressive</div>
+      <div class="faction-item"><div class="faction-dot" style="background:var(--f-blue)"></div>BLUE — Tactical</div>
+      <div class="faction-item"><div class="faction-dot" style="background:var(--f-gold)"></div>GOLD — Expansive</div>
+      <div class="faction-item"><div class="faction-dot" style="background:var(--f-green)"></div>GREEN — Patient</div>
+      <div class="faction-item"><div class="faction-dot" style="background:var(--f-violet)"></div>VIOLET — Erratic</div>
+      <div class="faction-item"><div class="faction-dot" style="background:var(--f-cyan)"></div>CYAN — Swift</div>
+    </div>
+
+    <div class="panel-box">
+      <div class="panel-title">BPM Engine</div>
+      <div class="tempo-reason" id="tempoReason">Awaiting start...</div>
+      <div class="rwave" id="rwave"></div>
+    </div>
+  </div>
+
+  <!-- BOARD -->
+  <div class="board-shell">
+    <div class="board-outer">
+      <div class="files-top" id="filesTop"></div>
+      <div class="board-middle">
+        <div class="ranks-left" id="ranksLeft"></div>
+        <div id="board"></div>
+        <div class="ranks-right" id="ranksRight"></div>
+      </div>
+      <div class="files-bot" id="filesBot"></div>
+    </div>
+    <div class="status-bar" id="statusBar">INITIALIZING...</div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="side">
+    <div class="panel-box">
+      <div class="panel-title">Controls</div>
+      <button class="btn on" id="btnPlay" onclick="togglePlay()">⏸ Pause</button>
+      <button class="btn faction-btn" id="btnMode" onclick="toggleChromatic()">◐ Chromatic: ON</button>
+      <button class="btn faction-btn" onclick="shiftFactions()">⚡ Shift Factions</button>
+      <button class="btn danger" onclick="resetGame()">↺ Reset</button>
+    </div>
+
+    <div class="panel-box">
+      <div class="panel-title">Move Log</div>
+      <div id="log"></div>
+    </div>
+
+    <div class="panel-box">
+      <div class="panel-title">Engine State</div>
+      <div class="einfo">
+        <div>Move <span id="eMoves">0</span></div>
+        <div>Turn <span id="eTurn">WHITE</span></div>
+        <div>Phase <span id="ePhase">OPENING</span></div>
+        <div>Faction <span id="eFaction">—</span></div>
+        <div>Bar <span id="eBar">0</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+// CHROMATIC CHESS — v3
+// First attempt engine + improved board (classic B&W + chromatic overlay)
+// Internal BPM algorithm 70-100, 4/4 time
+// ═══════════════════════════════════════════════
+
+const FACTIONS = [
+  { name:'RED',    color:'#ff4466', mover: moveAggressive },
+  { name:'BLUE',   color:'#44aaff', mover: moveTactical   },
+  { name:'GOLD',   color:'#ffcc00', mover: moveExpansive  },
+  { name:'GREEN',  color:'#44ff88', mover: movePatient    },
+  { name:'VIOLET', color:'#cc44ff', mover: moveErratic    },
+  { name:'CYAN',   color:'#00ffee', mover: moveSwift      },
+];
+
+// White pieces use filled outlines (♔♕♖♗♘♙) — distinct from black (♚♛♜♝♞♟)
+const SYM = {
+  K:'♔', Q:'♕', R:'♖', B:'♗', N:'♘', P:'♙',
+  k:'♚', q:'♛', r:'♜', b:'♝', n:'♞', p:'♟',
+};
+
+const INIT_BOARD = [
+  ['k','n','b','q','r','b','n','r'],
+  ['p','p','p','p','p','p','p','p'],
+  [null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null],
+  ['P','P','P','P','P','P','P','P'],
+  ['R','N','B','Q','K','B','N','R'],
+];
+
+let board, factionMap;
+let bpm = 75, targetBpm = 75;
+let playing = true;
+let beat = 0, bar = 0, moveCount = 0, turn = 0;
+let scores = [0,0], captured = [[],[]];
+let rhythmHist = Array(32).fill(0);
+let beatTimer = null;
+let gamePhase = 'OPENING';
+let consecCaptures = 0, quietMoves = 0;
+let lastFrom = null, lastTo = null;
+let chromaticOn = true;
+
+// ── Faction map — Voronoi zones ──
+function genFactionMap(seed) {
+  const centers = [[0,0],[0,7],[3,3],[4,4],[7,0],[7,7]];
+  const map = [];
+  for (let r=0;r<8;r++) {
+    map[r]=[];
+    for (let c=0;c<8;c++) {
+      let best=0, bestD=Infinity;
+      centers.forEach(([cr,cc],i)=>{
+        const noise = ((seed*17+i*7+r*3+c*5)%5)*0.4;
+        const d = Math.abs(r-cr)+Math.abs(c-cc)+noise;
+        if(d<bestD){bestD=d;best=i;}
+      });
+      map[r][c] = (best+Math.floor(seed%6))%6;
+    }
+  }
+  return map;
+}
+
+// ── Init ──
+function initGame() {
+  board = INIT_BOARD.map(r=>[...r]);
+  factionMap = genFactionMap(0);
+  scores=[0,0]; captured=[[],[]];
+  moveCount=0; turn=0; beat=0; bar=0;
+  rhythmHist=Array(32).fill(0);
+  gamePhase='OPENING'; consecCaptures=0; quietMoves=0;
+  bpm=75; targetBpm=75; lastFrom=null; lastTo=null;
+  buildBoardDOM();
+  buildCoords();
+  buildRwave();
+  document.getElementById('log').innerHTML='';
+  document.getElementById('capA').textContent='';
+  document.getElementById('capB').textContent='';
+  updatePanels();
+  setStatus('ENGINES READY');
+}
+
+// ── Build DOM board (called once) ──
+function buildBoardDOM() {
+  const el = document.getElementById('board');
+  el.innerHTML='';
+  for (let r=0;r<8;r++) {
+    for (let c=0;c<8;c++) {
+      const cell = document.createElement('div');
+      const isLight = (r+c)%2===0;
+      cell.className = 'cell ' + (isLight?'sq-light':'sq-dark');
+      cell.id = `sq${r}${c}`;
+
+      // Faction colour overlay
+      const overlay = document.createElement('div');
+      overlay.className = 'faction-overlay';
+      overlay.id = `ov${r}${c}`;
+      cell.appendChild(overlay);
+
+      // Piece glow halo (behind piece)
+      const glow = document.createElement('div');
+      glow.className = 'piece-glow';
+      glow.id = `gl${r}${c}`;
+      cell.appendChild(glow);
+
+      el.appendChild(cell);
+    }
+  }
+  syncBoard();
+}
+
+// ── Sync pieces + faction overlays ──
+function syncBoard() {
+  for (let r=0;r<8;r++) {
+    for (let c=0;c<8;c++) {
+      const cell  = document.getElementById(`sq${r}${c}`);
+      const ov    = document.getElementById(`ov${r}${c}`);
+      const gl    = document.getElementById(`gl${r}${c}`);
+
+      // Remove old piece
+      const oldPiece = cell.querySelector('.piece');
+      if (oldPiece) cell.removeChild(oldPiece);
+
+      // Faction overlay colour
+      const fi = factionMap[r][c];
+      const fc = FACTIONS[fi].color;
+      ov.style.backgroundColor = fc;
+      ov.style.display = chromaticOn ? '' : 'none';
+
+      // Piece glow halo
+      gl.style.boxShadow = `0 0 12px 4px ${fc}55`;
+      gl.className = 'piece-glow' + (board[r][c] && chromaticOn ? ' active' : '');
+
+      // Last-move highlights
+      cell.classList.toggle('hi-from', !!(lastFrom && lastFrom[0]===r && lastFrom[1]===c));
+      cell.classList.toggle('hi-to',   !!(lastTo   && lastTo[0]===r   && lastTo[1]===c));
+
+      // Piece
+      const p = board[r][c];
+      if (p) {
+        const span = document.createElement('span');
+        const isWhite = p===p.toUpperCase();
+        span.className = 'piece ' + (isWhite?'w':'b');
+        span.textContent = SYM[p];
+        // Faction-coloured shadow for chromatic feel without losing identity
+        span.style.filter = chromaticOn
+          ? (isWhite
+            ? `drop-shadow(0 0 4px ${fc}88) drop-shadow(0 2px 4px rgba(0,0,0,.8))`
+            : `drop-shadow(0 0 4px ${fc}66) drop-shadow(0 2px 3px rgba(0,0,0,.7))`)
+          : (isWhite
+            ? `drop-shadow(0 2px 4px rgba(0,0,0,.8))`
+            : `drop-shadow(0 2px 3px rgba(0,0,0,.7))`);
+        cell.appendChild(span);
+      }
+    }
+  }
+}
+
+function buildCoords() {
+  const ft=document.getElementById('filesTop');
+  const fb=document.getElementById('filesBot');
+  const rl=document.getElementById('ranksLeft');
+  const rr=document.getElementById('ranksRight');
+  ft.innerHTML=fb.innerHTML=rl.innerHTML=rr.innerHTML='';
+  'abcdefgh'.split('').forEach(l=>{
+    [ft,fb].forEach(el=>{const s=document.createElement('span');s.textContent=l;el.appendChild(s);});
+  });
+  for(let i=8;i>=1;i--){
+    [rl,rr].forEach(el=>{const s=document.createElement('span');s.textContent=i;el.appendChild(s);});
+  }
+}
+
+// ── BPM Algorithm (internal only, 70-100) ──
+function computeBPM() {
+  let total=0;
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++) if(board[r][c]) total++;
+  const center=[[3,3],[3,4],[4,3],[4,4],[2,3],[2,4],[5,3],[5,4]].filter(([r,c])=>board[r][c]).length;
+
+  let t=80, reason='';
+  if(total<=6){
+    t=97+Math.round(Math.sin(bar*.5)*2);
+    reason='ENDGAME · tempo surges · '+t+' bpm';
+  } else if(total<=12){
+    t=89+Math.round(center*.9);
+    reason='LATE MID · pressure · '+t+' bpm';
+  } else if(moveCount>10){
+    t=82+Math.round(center*.6);
+    reason='MIDGAME · center tension · '+t;
+  } else {
+    t=72+Math.round(moveCount*.55);
+    reason='OPENING · rising · '+t+' bpm';
+  }
+  t += Math.min(consecCaptures*2, 8);
+  if(consecCaptures>0) reason+=' [+capture heat]';
+  if(quietMoves>4){ t=Math.round(t*.93+80*.07); reason+=' [quiet drift]'; }
+  t += Math.round(Math.sin(bar*.7+beat*.3)*2);
+  return {t: Math.max(70,Math.min(100,t)), reason};
+}
+
+// ── Move generation ──
+const isUp   = p => p && p===p.toUpperCase();
+const isLo   = p => p && p===p.toLowerCase();
+const isOwn  = (p,e)=>e===0?isUp(p):isLo(p);
+const isEnemy= (p,e)=>e===0?isLo(p):isUp(p);
+
+function getLegal(r,c,eng){
+  const moves=[], p=board[r][c], pt=p.toLowerCase(), dir=eng===0?-1:1;
+  const addIf=(tr,tc)=>{
+    if(tr<0||tr>7||tc<0||tc>7) return;
+    if(board[tr][tc]&&isOwn(board[tr][tc],eng)) return;
+    moves.push([tr,tc]);
+  };
+  const slide=(dr,dc)=>{
+    let nr=r+dr,nc=c+dc;
+    while(nr>=0&&nr<8&&nc>=0&&nc<8){
+      const t=board[nr][nc];
+      if(t&&isOwn(t,eng)) break;
+      moves.push([nr,nc]);
+      if(t) break;
+      nr+=dr; nc+=dc;
+    }
+  };
+  switch(pt){
+    case 'p':
+      if(r+dir>=0&&r+dir<8&&!board[r+dir][c]){
+        moves.push([r+dir,c]);
+        if(((eng===0&&r===6)||(eng===1&&r===1))&&!board[r+2*dir][c]) moves.push([r+2*dir,c]);
+      }
+      [-1,1].forEach(dc=>{
+        const tr=r+dir,tc=c+dc;
+        if(tc>=0&&tc<8&&tr>=0&&tr<8&&board[tr][tc]&&isEnemy(board[tr][tc],eng)) moves.push([tr,tc]);
+      });
+      break;
+    case 'n':[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]].forEach(([dr,dc])=>addIf(r+dr,c+dc));break;
+    case 'b':[[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([dr,dc])=>slide(dr,dc));break;
+    case 'r':[[-1,0],[1,0],[0,-1],[0,1]].forEach(([dr,dc])=>slide(dr,dc));break;
+    case 'q':[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]].forEach(([dr,dc])=>slide(dr,dc));break;
+    case 'k':[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]].forEach(([dr,dc])=>addIf(r+dr,c+dc));break;
+  }
+  return moves;
+}
+
+function getAllMoves(eng){
+  const moves=[];
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    const p=board[r][c];
+    if(!p||!isOwn(p,eng)) continue;
+    getLegal(r,c,eng).forEach(([tr,tc])=>moves.push({fr:r,fc:c,tr,tc,fi:factionMap[r][c],ptype:p.toLowerCase(),piece:p}));
+  }
+  return moves;
+}
+
+// ── Faction AI movers ──
+function moveAggressive(m){
+  const cap=m.filter(x=>board[x.tr][x.tc]);
+  if(cap.length) return cap[0|Math.random()*cap.length];
+  const fwd=m.filter(x=>x.tr<x.fr);
+  return (fwd.length?fwd:m)[0|Math.random()*(fwd.length||m.length)];
+}
+function moveTactical(m){
+  const c=m.filter(x=>x.tc>=2&&x.tc<=5&&x.tr>=2&&x.tr<=5);
+  return (c.length?c:m)[0|Math.random()*(c.length||m.length)];
+}
+function moveExpansive(m){
+  const h=m.filter(x=>'qrb'.includes(x.ptype));
+  return (h.length?h:m)[0|Math.random()*(h.length||m.length)];
+}
+function movePatient(m){
+  const s=m.filter(x=>x.ptype!=='p'||board[x.tr][x.tc]);
+  return (s.length?s:m)[0|Math.random()*(s.length||m.length)];
+}
+function moveErratic(m){ return m[0|Math.pow(Math.random(),.5)*m.length]; }
+function moveSwift(m){
+  const f=m.filter(x=>'np'.includes(x.ptype));
+  return (f.length&&Math.random()>.3?f:m)[0|Math.random()*(f.length&&Math.random()>.3?f.length:m.length)];
+}
+
+// ── Execute move ──
+function executeMove(eng){
+  if(!playing) return;
+  const all=getAllMoves(eng);
+  if(!all.length){ setStatus(`${eng===0?'WHITE':'BLACK'} HAS NO MOVES`); return; }
+
+  const fc=Array(6).fill(0);
+  all.forEach(m=>fc[m.fi]++);
+  const domFi=fc.indexOf(Math.max(...fc));
+  const pool=all.filter(m=>m.fi===domFi);
+  const chosen=FACTIONS[domFi].mover(pool.length?pool:all);
+  if(!chosen) return;
+
+  const {fr,fc:fc2,tr,tc}=chosen;
+  const capPiece=board[tr][tc];
+
+  // Flash source cell
+  const srcCell=document.getElementById(`sq${fr}${fc2}`);
+  if(srcCell){srcCell.classList.add('anim');setTimeout(()=>srcCell.classList.remove('anim'),200);}
+
+  board[tr][tc]=board[fr][fc2];
+  board[fr][fc2]=null;
+  if(board[tr][tc]==='P'&&tr===0) board[tr][tc]='Q';
+  if(board[tr][tc]==='p'&&tr===7) board[tr][tc]='q';
+
+  if(capPiece){
+    scores[eng]+=pieceVal(capPiece);
+    captured[eng].push(SYM[capPiece]);
+    consecCaptures++; quietMoves=0;
+    flashCap();
+    if(capPiece==='K'||capPiece==='k'){
+      setStatus(`${eng===0?'WHITE':'BLACK'} WINS — KING CAPTURED!`);
+      playing=false;
+      document.getElementById('btnPlay').textContent='▶ Play';
+      document.getElementById('btnPlay').classList.remove('on');
+    }
+  } else { quietMoves++; consecCaptures=Math.max(0,consecCaptures-1); }
+
+  lastFrom=[fr,fc2]; lastTo=[tr,tc];
+
+  const files='abcdefgh';
+  const capStr=capPiece?`×${SYM[capPiece]}`:'';
+  appendLog({
+    n:++moveCount, eng,
+    text:`${eng===0?'W':'B'} ${SYM[board[tr][tc]]} ${files[fc2]}${8-fr}→${files[tc]}${8-tr}${capStr}`,
+    fi:domFi
+  });
+
+  if(moveCount>30) gamePhase='ENDGAME';
+  else if(moveCount>10) gamePhase='MIDGAME';
+
+  turn=1-turn;
+  syncBoard();
+  updatePanels();
+  document.getElementById('eFaction').textContent=FACTIONS[domFi].name;
+  document.getElementById('eFaction').style.color=FACTIONS[domFi].color;
+}
+
+function pieceVal(p){return {p:1,n:3,b:3,r:5,q:9,k:100}[p.toLowerCase()]||0;}
+function flashCap(){
+  const el=document.getElementById('capFlash');
+  el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'),120);
+}
+
+// ── Beat clock (internal scheduler) ──
+function scheduleBeat(){
+  beatTimer=setTimeout(()=>{onBeat();scheduleBeat();},60000/bpm);
+}
+
+function onBeat(){
+  if(!playing) return;
+  for(let i=0;i<4;i++) document.getElementById(`bp${i}`).classList.toggle('on',i===beat);
+
+  const amp=beat===0?1:beat===2?.72:.44;
+  rhythmHist.push(amp+Math.random()*.26);
+  rhythmHist.shift();
+  updateRwave();
+
+  if(beat===0){
+    bar++;
+    const {t,reason}=computeBPM();
+    targetBpm=t;
+    bpm=Math.round(bpm*.82+targetBpm*.18);
+    bpm=Math.max(70,Math.min(100,bpm));
+    document.getElementById('bpmVal').textContent=bpm;
+    document.getElementById('tempoReason').textContent=reason;
+    document.getElementById('eBar').textContent=bar;
+    if(bar>0&&bar%12===0){
+      factionMap=genFactionMap(bar);
+      syncBoard();
+      setStatus(`⚡ AUTO FACTION SHIFT — BAR ${bar}`);
+    }
+    executeMove(turn);
+
+    // Chance of a simultaneous move from the OTHER engine
+    if(Math.random()<0.30 && playing){
+      executeMove(1-turn);
+    }
+    // Chance of a double-move (same engine moves again immediately)
+    if(Math.random()<0.20 && playing){
+      executeMove(turn);
+    }
+  }
+  beat=(beat+1)%4;
+}
+
+// ── Rhythm wave ──
+function buildRwave(){
+  const el=document.getElementById('rwave');el.innerHTML='';
+  for(let i=0;i<32;i++){const b=document.createElement('div');b.className='rw-b';b.id=`rw${i}`;el.appendChild(b);}
+}
+function updateRwave(){
+  const cols=['#ff4466','#44aaff','#ffcc00','#44ff88','#cc44ff','#00ffee'];
+  rhythmHist.forEach((v,i)=>{
+    const b=document.getElementById(`rw${i}`);if(!b)return;
+    b.style.height=Math.max(2,Math.round(v*32))+'px';
+    b.style.background=cols[Math.floor(i/5.5)%6];
+    b.style.opacity=.3+v*.7;
+  });
+}
+
+// ── Log ──
+function appendLog(e){
+  const el=document.getElementById('log');
+  const row=document.createElement('div');row.className='log-row';
+  row.innerHTML=`<span class="log-n">${e.n}.</span><span class="log-t"><span style="color:${FACTIONS[e.fi].color}">[${FACTIONS[e.fi].name}]</span> ${e.text}</span>`;
+  el.appendChild(row);el.scrollTop=el.scrollHeight;
+  if(el.children.length>100)el.removeChild(el.firstChild);
+}
+
+// ── Panels ──
+function updatePanels(){
+  document.getElementById('scoreA').textContent=scores[0];
+  document.getElementById('scoreB').textContent=scores[1];
+  document.getElementById('capA').textContent=captured[0].join('');
+  document.getElementById('capB').textContent=captured[1].join('');
+  document.getElementById('eMoves').textContent=moveCount;
+  document.getElementById('eTurn').textContent=turn===0?'WHITE':'BLACK';
+  document.getElementById('ePhase').textContent=gamePhase;
+}
+function setStatus(msg){document.getElementById('statusBar').textContent=msg;}
+
+// ── Controls ──
+function togglePlay(){
+  playing=!playing;
+  const b=document.getElementById('btnPlay');
+  b.textContent=playing?'⏸ Pause':'▶ Play';
+  b.classList.toggle('on',playing);
+  setStatus(playing?'ENGINES RUNNING':'PAUSED');
+}
+function toggleChromatic(){
+  chromaticOn=!chromaticOn;
+  const b=document.getElementById('btnMode');
+  b.textContent='◐ Chromatic: '+(chromaticOn?'ON':'OFF');
+  b.classList.toggle('on',chromaticOn);
+  syncBoard();
+  setStatus(chromaticOn?'⚡ CHROMATIC MODE ENABLED':'◐ CLASSIC BLACK & WHITE MODE');
+}
+function shiftFactions(){
+  factionMap=genFactionMap(Math.floor(Math.random()*999));
+  syncBoard();
+  setStatus('⚡ FACTION SHIFT TRIGGERED');
+}
+function resetGame(){
+  if(beatTimer)clearTimeout(beatTimer);
+  beatTimer=null;
+  initGame();
+  playing=true;
+  document.getElementById('btnPlay').textContent='⏸ Pause';
+  document.getElementById('btnPlay').classList.add('on');
+  scheduleBeat();
+  setStatus('▶ ENGINES RESTARTED — '+bpm+' BPM');
+}
+
+// Boot
+initGame();
+scheduleBeat();
+setStatus('▶ ENGINES ACTIVE — '+bpm+' BPM');
+</script>
+</body>
+</html>
